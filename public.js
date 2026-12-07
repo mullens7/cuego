@@ -11,6 +11,7 @@ export function guestPage(render, request, escapeHtml) {
     <div class="venue-finder"><label for="venue-search">Where are you today?</label>
       <div class="venue-input-wrap"><span aria-hidden="true">⌕</span><input id="venue-search" type="search" autocomplete="off" enterkeyhint="search" maxlength="80" placeholder="Search for your venue" aria-describedby="venue-help venue-results" /></div>
       <p id="venue-help" class="guest-help">Or scan the QR code on your table to go straight to the menu.</p>
+      <p class="guest-help guest-play-link">Playing a quiz? <a href="/play" data-link>Enter the code from the screen</a></p>
       <div id="venue-results" class="venue-results" role="status" aria-live="polite"></div>
     </div></div><div class="guest-bottom shell"><span>Find your table. Order what you love.</span><span>↓</span></div></main>`);
   const input = document.getElementById('venue-search');
