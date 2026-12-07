@@ -107,6 +107,14 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await host.p.getByRole('button', { name: 'Close the event' }).click();
   await host.p.getByText('Open quiz lobby').waitFor();
 
+  // A manager can load the sample round, review it and save it.
+  await host.p.goto(`${BASE}/host/thevictoryinn/hamble?tab=quizzes`);
+  await host.p.getByRole('button', { name: 'Start from a sample quiz' }).click();
+  await host.p.locator('#q9-prompt').waitFor();
+  await check(host.p, 'host-sample-quiz-375');
+  await host.p.getByRole('button', { name: 'Save quiz' }).click();
+  await host.p.getByText('10 questions').waitFor();
+
   // Landscape phone and tablet sanity for the guest finder and host.
   await g1.p.setViewportSize({ width: 640, height: 320 }); await g1.p.goto(`${BASE}/play`); await check(g1.p, 'guest-finder-landscape');
   await host.p.setViewportSize({ width: 820, height: 1180 }); await host.p.reload(); await check(host.p, 'host-tablet');
