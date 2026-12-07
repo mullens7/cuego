@@ -82,8 +82,11 @@ function liveView() {
       <p class="host-muted">Guests join at <strong>${esc(location.host)}/play/${esc(d.location.organisation_slug)}</strong> or with the code on the screens.</p>
       <div class="host-action-bar"><button class="host-primary" type="submit" ${h.busy ? 'disabled' : ''}>Open quiz lobby</button></div></form>`
       : `<p class="host-muted">Write a quiz first, then start it here.</p><button class="host-primary" data-tab-host="quizzes">Write a quiz</button>`}</section>
+      <section class="host-card"><h2>Karaoke sign-up</h2><p class="host-muted">Guests add their name and song on their phones; you run the queue here and the screens show who is up next. Use your venue's own karaoke system and licences for music and lyrics.</p>
+      <button class="host-secondary" data-start-karaoke ${h.busy ? 'disabled' : ''}>Open karaoke sign-up</button></section>
       ${d.players.length ? '' : '<section class="host-card"><h2>No screens paired</h2><p class="host-muted">Guests can still play on phones. Pair a TV to show questions in the venue.</p><button class="host-secondary" data-tab-host="screens">Pair a screen</button></section>'}`;
   }
+  if (s.mode === 'karaoke') return karaokeView(s, d);
   const action = nextAction(s);
   const q = s.question;
   const online = d.players.filter(p => p.online).length;
@@ -95,6 +98,27 @@ function liveView() {
     <section class="host-card"><h2>Teams</h2>${s.participants.length ? `<ul class="host-list">${s.participants.map(p => `<li><span><span class="screen-dot ${p.online ? 'on' : 'off'}"></span>${esc(p.team)}</span><span>${p.score} pts</span><button class="host-link danger" data-remove-team="${p.id}" aria-label="Remove ${esc(p.team)}">Remove</button></li>`).join('')}</ul>` : '<p class="host-muted">Waiting for teams to join…</p>'}</section>
     ${s.phase === 'final' ? '' : `<section class="host-card"><button class="host-secondary danger" data-host-end>${h.confirmEnd ? 'Tap again to end the event' : 'End event'}</button></section>`}
     <div class="host-action-bar sticky">${action ? `<button class="host-primary" data-host-action="${action[0]}" ${h.busy ? 'disabled' : ''}>${esc(action[1])}</button>` : ''}</div>`;
+}
+function karaokeView(s, d) {
+  const singing = s.queue.find(r => r.status === 'singing');
+  const queued = s.queue.filter(r => r.status === 'queued');
+  const online = d.players.filter(p => p.online).length;
+  return `<section class="host-card host-live"><div class="host-row"><span class="host-pill">Karaoke</span><span class="host-code">Code <strong>${esc(s.join_code)}</strong></span></div>
+    <h1>${esc(s.title)}</h1>
+    <div class="host-now">${singing ? `<p class="host-muted small">Now singing</p><p class="host-prompt">${esc(singing.singer)} · ${esc(singing.song)}${singing.artist ? ` <small>(${esc(singing.artist)})</small>` : ''}</p>
+      <div class="host-row wrap"><button class="host-secondary small" data-k="done" data-id="${singing.id}">Finished</button><button class="host-link danger" data-k="skip" data-id="${singing.id}">Skip</button></div>` : '<p class="host-muted">Nobody is singing. Tap the button below to call up the next singer.</p>'}</div>
+    <dl class="host-stats"><div><dt>In queue</dt><dd>${queued.length}</dd></div><div><dt>Sung</dt><dd>${s.sung_count || 0}</dd></div><div><dt>Screens online</dt><dd>${online}/${d.players.length}</dd></div></dl></section>
+    <section class="host-card"><h2>Queue</h2>${queued.length ? `<ol class="host-queue">${queued.map((r, i) => `<li><div class="host-queue-text"><strong>${esc(r.singer)}</strong><span>${esc(r.song)}${r.artist ? ` · ${esc(r.artist)}` : ''}</span></div>
+      <div class="host-queue-actions"><button class="host-secondary small" data-k="up" data-id="${r.id}" ${i === 0 ? 'disabled' : ''} aria-label="Move ${esc(r.singer)} up">↑</button><button class="host-secondary small" data-k="down" data-id="${r.id}" ${i === queued.length - 1 ? 'disabled' : ''} aria-label="Move ${esc(r.singer)} down">↓</button><button class="host-secondary small" data-k="start" data-id="${r.id}">Sing now</button><button class="host-link danger" data-k="skip" data-id="${r.id}" aria-label="Remove ${esc(r.singer)}">Remove</button></div></li>`).join('')}</ol>` : '<p class="host-muted">No songs yet. Guests sign up by scanning the screen or entering the code.</p>'}</section>
+    <section class="host-card"><button class="host-secondary danger" data-host-end>${h.confirmEnd ? 'Tap again to close karaoke' : 'Close karaoke'}</button></section>
+    <div class="host-action-bar sticky"><button class="host-primary" data-k="next" ${h.busy || (!queued.length && !singing) ? 'disabled' : ''}>${queued.length ? `Next singer: ${esc(queued[0].singer)}` : singing ? 'Finish current song' : 'Waiting for sign-ups'}</button></div>`;
+}
+async function karaokeAction(action, id) {
+  h.busy = true; render();
+  try { await rpc('karaoke_control', { p_session_id: h.data.session.id, p_action: action, p_request_id: id || null }, { staff: true }); h.notice = null; }
+  catch (err) { h.notice = { text: err.message, error: true }; }
+  h.busy = false;
+  await refresh();
 }
 function nextAction(s) {
   if (s.status === 'ended') return null;
@@ -211,6 +235,11 @@ function bind() {
     hostAction('end');
   });
   app.querySelectorAll('[data-remove-team]').forEach(b => b.addEventListener('click', async () => { await run(() => rpc('remove_participant', { p_participant_id: b.dataset.removeTeam }, { staff: true }), 'Team removed'); refresh(); }));
+  app.querySelectorAll('[data-k]').forEach(b => b.addEventListener('click', () => karaokeAction(b.dataset.k, b.dataset.id)));
+  app.querySelector('[data-start-karaoke]')?.addEventListener('click', async () => {
+    await run(() => rpc('start_event_session', { p_location_id: h.data.location.id, p_mode: 'karaoke', p_quiz_id: null }, { staff: true }));
+    refresh();
+  });
   app.querySelector('#start-form')?.addEventListener('submit', async e => {
     e.preventDefault();
     await run(() => rpc('start_event_session', { p_location_id: h.data.location.id, p_mode: 'quiz', p_quiz_id: app.querySelector('#start-quiz').value }, { staff: true }));

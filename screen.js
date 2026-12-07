@@ -75,6 +75,7 @@ function render() {
   const loc = data.location;
   let body;
   if (!s) body = `<div class="screen-center"><h1 class="screen-title">${esc(loc?.name || '')}</h1><p class="screen-sub">Next event coming up soon</p></div>`;
+  else if (s.mode === 'karaoke') body = karaokeView(s, loc);
   else if (s.status === 'ended' || s.phase === 'final') body = boardView(s, "That's the quiz!", true);
   else if (s.phase === 'lobby') body = lobbyView(s, loc);
   else if (s.phase === 'question') body = questionView(s);
@@ -108,6 +109,18 @@ function lobbyView(s, loc) {
     <p class="screen-sub">${s.participant_count} ${s.participant_count === 1 ? 'team' : 'teams'} ready</p>
     <ul class="screen-teams">${(s.leaderboard || []).map(t => `<li>${esc(t.team)}</li>`).join('')}</ul></div>
     <div class="screen-qr">${qrSvg(url, { label: 'Scan to join the quiz' })}</div></div>`;
+}
+
+function karaokeView(s, loc) {
+  if (s.status === 'ended') return `<div class="screen-center"><h1 class="screen-title">Thanks for singing!</h1></div>`;
+  const now = s.now_singing, url = `${location.origin}/play?code=${encodeURIComponent(s.join_code)}`;
+  return `<div class="screen-karaoke"><div class="screen-karaoke-main">
+    <p class="screen-kicker">${esc(s.title)}</p>
+    ${now ? `<p class="screen-sub">Now singing</p><h1 class="screen-title">${esc(now.singer)}</h1><p class="screen-song">${esc(now.song)}${now.artist ? ` <span>· ${esc(now.artist)}</span>` : ''}</p>`
+      : `<h1 class="screen-title">The mic is free</h1><p class="screen-sub">Scan to sign up and sing</p>`}
+    <h2 class="screen-next-title">Up next</h2>
+    <ol class="screen-next">${(s.up_next || []).slice(0, 5).map(r => `<li><strong>${esc(r.singer)}</strong><span>${esc(r.song)}</span></li>`).join('') || '<li><span>No one yet — be first!</span></li>'}</ol></div>
+    <div class="screen-karaoke-side"><div class="screen-qr">${qrSvg(url, { label: 'Scan to sign up for karaoke' })}</div><p class="screen-sub">Sign up: code <strong class="screen-code">${esc(s.join_code)}</strong></p></div></div>`;
 }
 
 function questionView(s) {

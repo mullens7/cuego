@@ -43,7 +43,7 @@ function shell(inner) {
   const loc = st?.location;
   app.innerHTML = `<main class="venue-app play-app"><header class="play-top">
     <div class="venue-brand">${loc?.logo_url ? `<img src="${esc(loc.logo_url)}" alt="">` : ''}<strong>${esc(loc?.name || 'Cuego')}</strong></div>
-    ${st?.state?.me ? `<div class="play-me"><span>${esc(st.state.me.team)}</span><strong>${st.state.me.score} pts</strong></div>` : ''}
+    ${st?.state?.me?.team ? `<div class="play-me"><span>${esc(st.state.me.team)}</span><strong>${st.state.me.score} pts</strong></div>` : ''}
   </header><section class="play-body">${inner}</section>
   <p class="venue-powered">Powered by <strong>Cuego</strong></p></main>`;
   applyVenueTheme(app.querySelector('.venue-app'), loc);
@@ -71,11 +71,12 @@ async function poll() {
   if (!st?.session) return;
   try {
     const joined = localStorage.getItem(joinedKey(st.session.id));
-    st.state = await timedRpc(clock, 'get_event_state', { p_session_id: st.session.id, p_guest_token: joined ? tokenFor(st.session.id) : null });
+    const karaoke = st.session.mode === 'karaoke';
+    st.state = await timedRpc(clock, 'get_event_state', { p_session_id: st.session.id, p_guest_token: joined || karaoke ? tokenFor(st.session.id) : null });
     st.location = st.state?.location || st.location;
     st.offline = false;
     // The host may have removed this team; let the guest rejoin.
-    if (joined && st.state && !st.state.me) localStorage.removeItem(joinedKey(st.session.id));
+    if (joined && !karaoke && st.state && !st.state.me) localStorage.removeItem(joinedKey(st.session.id));
   } catch { st.offline = true; }
   render();
   const delay = document.hidden ? 5000 : st.state?.status === 'ended' ? 15000 : st.state?.phase === 'lobby' ? 2000 : 1000;
@@ -86,6 +87,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && st
 function viewKey() {
   const s = st.state;
   if (!s) return 'missing';
+  if (s.mode === 'karaoke') return ['k', s.state_version, s.status, JSON.stringify(s.me), st.offline, notice, busy].join('|');
   return [s.state_version, s.phase, s.me?.team, s.me?.choice_index, s.me?.score, s.participant_count, st.offline, notice, busy, inLeadIn(s, clock.now())].join('|');
 }
 
@@ -94,11 +96,13 @@ function render() {
   if (key === lastKey) return;
   // Never replace the page while the guest is typing their team name.
   if (document.activeElement?.id === 'team-name' && st.state?.phase === lastKey.split('|')[1]) return;
+  if (['singer', 'song', 'artist'].includes(document.activeElement?.id)) return;
   lastKey = key;
   const s = st.state;
   if (!s) { shell('<div class="play-card"><h1>Quiz not found</h1><p class="play-muted">Ask the team for the code on the screen.</p></div>'); return; }
   const offline = st.offline ? '<p class="play-offline" role="status">Reconnecting…</p>' : '';
   const msg = notice ? `<p class="venue-alert play-notice" role="alert">${esc(notice)}</p>` : '';
+  if (s.mode === 'karaoke') { shell(offline + msg + karaokeView(s)); bindKaraoke(); return; }
   if (!s.me && s.status !== 'ended') { shell(offline + msg + joinView(s)); bindJoin(); return; }
   let body = '';
   if (s.status === 'ended' || s.phase === 'final') body = finalView(s);
@@ -160,6 +164,43 @@ function finalView(s) {
     ${me ? `<p class="play-big">You finished ${ordinal(me.rank)} with ${me.score} points</p>` : ''}
     <ol class="play-board">${(s.leaderboard || []).map(t => `<li><span>${esc(t.team)}</span><strong>${t.score}</strong></li>`).join('')}</ol>
     ${st.location?.organisation_slug ? `<a class="venue-button" href="/order/${encodeURIComponent(st.location.organisation_slug)}">Order another round</a>` : ''}</div>`;
+}
+
+function karaokeView(s) {
+  if (s.status === 'ended') return `<div class="play-card play-center"><p class="venue-kicker">${esc(s.title)}</p><h1>Karaoke has finished</h1><p class="play-muted">Thanks for singing!</p></div>`;
+  const mine = s.me?.requests || [];
+  const active = mine.filter(r => r.status === 'queued' || r.status === 'singing');
+  const now = s.now_singing;
+  return `<div class="play-karaoke"><p class="venue-kicker">${esc(s.title)}</p>
+    <div class="play-now">${now ? `<span>Now singing</span><strong>${esc(now.singer)}</strong><small>${esc(now.song)}${now.artist ? ` · ${esc(now.artist)}` : ''}</small>` : '<span>The mic is free</span><strong>Be the first to sign up</strong>'}</div>
+    ${active.length ? `<h2 class="play-h2">Your songs</h2><ul class="play-requests">${active.map(r => `<li class="${r.status}"><div><strong>${esc(r.song)}</strong><small>${esc(r.singer)}${r.artist ? ` · ${esc(r.artist)}` : ''}</small></div>
+      ${r.status === 'singing' ? '<span class="play-badge">You’re on!</span>' : `<span class="play-badge">${r.ahead === 0 ? 'Up next' : `${r.ahead} ahead`}</span><button class="venue-text-button play-cancel" data-cancel="${r.id}">Cancel</button>`}</li>`).join('')}</ul>` : ''}
+    ${active.length < 2 ? `<form id="song-form" class="play-form"><h2 class="play-h2">${active.length ? 'Add another song' : 'Sign up to sing'}</h2>
+      <label class="venue-field" for="singer">Singer name(s)</label><input id="singer" class="play-input" maxlength="40" autocomplete="nickname" required value="${esc(localStorage.getItem('cuego_singer') || '')}">
+      <label class="venue-field" for="song">Song</label><input id="song" class="play-input" maxlength="100" required autocomplete="off">
+      <label class="venue-field" for="artist">Artist (optional)</label><input id="artist" class="play-input" maxlength="80" autocomplete="off">
+      <button class="venue-button" type="submit" ${busy ? 'disabled' : ''}>${busy ? 'Adding…' : 'Add me to the queue'}</button></form>` : '<p class="play-muted">You have two songs in the queue — that’s the limit for now.</p>'}
+    <p class="play-muted small">${s.queue_length} ${s.queue_length === 1 ? 'song' : 'songs'} in the queue. The host may change the order.</p></div>`;
+}
+function bindKaraoke() {
+  app.querySelector('#song-form')?.addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = e.currentTarget, singer = f.querySelector('#singer').value;
+    busy = true; notice = '';
+    try {
+      await rpc('request_karaoke_song', { p_session_id: st.session.id, p_guest_token: tokenFor(st.session.id), p_singer: singer, p_song: f.querySelector('#song').value, p_artist: f.querySelector('#artist').value });
+      localStorage.setItem('cuego_singer', singer.trim());
+      document.activeElement?.blur();
+    } catch (err) { notice = err.message; }
+    busy = false; lastKey = '';
+    await poll();
+  });
+  app.querySelectorAll('[data-cancel]').forEach(b => b.addEventListener('click', async () => {
+    busy = true;
+    try { await rpc('cancel_karaoke_request', { p_request_id: b.dataset.cancel, p_guest_token: tokenFor(st.session.id) }); } catch (err) { notice = err.message; }
+    busy = false; lastKey = '';
+    await poll();
+  }));
 }
 
 const ordinal = n => { if (!n) return '—'; const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
