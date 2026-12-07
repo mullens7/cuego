@@ -78,7 +78,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await g1.p.getByText('Locked in: A').waitFor();
   await tv1.p.getByText('2 of 2 teams answered').waitFor();
   await check(g1.p, 'guest-locked-320'); await check(tv1.p, 'screen-question');
-  await host.p.waitForTimeout(1600); await check(host.p, 'host-question-375');
+  await host.p.getByText('Every team has answered').waitFor({ timeout: 8000 }); await check(host.p, 'host-question-375');
 
   // Screen 2 drops off Wi-Fi during the reveal and must recover.
   tv2.c.cutOff = true;
