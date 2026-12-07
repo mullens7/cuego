@@ -50,19 +50,62 @@ async function rpc(fn, body, auth) {
   return asRole(auth, `select to_jsonb(public.${ident(fn)}(${args.join(',')})) as r`, vals);
 }
 
-// Supports eq, neq, in, select=col,list and order=col.asc|desc — enough for the guest pages.
-async function read(table, params, auth) {
-  const where = [], vals = [];
-  let cols = '*', order = '';
+// Supports eq, neq, in, limit, order, select with one level of embedded relations, and PATCH.
+let fks = null;
+async function foreignKeys() {
+  if (fks) return fks;
+  const r = await pool.query(`select c.conrelid::regclass::text src, a.attname col, c.confrelid::regclass::text dst, b.attname ref
+    from pg_constraint c join pg_attribute a on a.attrelid=c.conrelid and a.attnum=c.conkey[1]
+    join pg_attribute b on b.attrelid=c.confrelid and b.attnum=c.confkey[1]
+    where c.contype='f' and array_length(c.conkey,1)=1 and c.connamespace='public'::regnamespace`);
+  fks = r.rows.map(x => ({ ...x, src: x.src.replace(/^public\./, ''), dst: x.dst.replace(/^public\./, '') }));
+  return fks;
+}
+function splitTop(v) {
+  const out = []; let depth = 0, cur = '';
+  for (const ch of v) { if (ch === '(') depth++; if (ch === ')') depth--; if (ch === ',' && !depth) { out.push(cur); cur = ''; } else cur += ch; }
+  if (cur) out.push(cur);
+  return out;
+}
+async function selectList(table, v) {
+  if (!v || v === '*') return '*';
+  const keys = await foreignKeys();
+  return (await Promise.all(splitTop(v).map(async item => {
+    const m = item.match(/^(\w+)\((.*)\)$/);
+    if (!m) return `t0.${ident(item)}`;
+    const rel = m[1], cols = await selectList(rel, m[2]);
+    const inner = cols === '*' ? 'r.*' : cols.replaceAll('t0.', 'r.');
+    const one = keys.find(k => k.src === table && k.dst === rel);
+    if (one) return `(select to_json(x) from (select ${inner} from public.${ident(rel)} r where r.${ident(one.ref)}=t0.${ident(one.col)}) x) as ${ident(rel)}`;
+    const many = keys.find(k => k.src === rel && k.dst === table);
+    if (!many) throw new Error(`no relation ${table}->${rel}`);
+    return `(select coalesce(json_agg(x),'[]'::json) from (select ${inner} from public.${ident(rel)} r where r.${ident(many.col)}=t0.${ident(many.ref)}) x) as ${ident(rel)}`;
+  }))).join(',');
+}
+function filters(params, vals) {
+  const where = [];
+  let order = '', limit = '';
   for (const [k, v] of params) {
-    if (k === 'select') { cols = v === '*' ? '*' : v.split(',').map(ident).join(','); continue; }
-    if (k === 'order') { order = ' order by ' + v.split(',').map(o => { const [c, d] = o.split('.'); return `${ident(c)} ${d === 'desc' ? 'desc' : 'asc'}`; }).join(','); continue; }
+    if (k === 'select') continue;
+    if (k === 'limit') { limit = ` limit ${Math.min(1000, parseInt(v, 10) || 100)}`; continue; }
+    if (k === 'order') { order = ' order by ' + v.split(',').map(o => { const [c, d] = o.split('.'); return `t0.${ident(c)} ${d === 'desc' ? 'desc' : 'asc'}`; }).join(','); continue; }
     const m = v.match(/^(eq|neq|in)\.(.*)$/);
     if (!m) continue;
-    if (m[1] === 'in') { const list = m[2].replace(/^\(|\)$/g, '').split(','); vals.push(list); where.push(`${ident(k)}::text = any($${vals.length})`); }
-    else { vals.push(m[2]); where.push(`${ident(k)}::text ${m[1] === 'eq' ? '=' : '<>'} $${vals.length}`); }
+    if (m[1] === 'in') { vals.push(m[2].replace(/^\(|\)$/g, '').split(',')); where.push(`t0.${ident(k)}::text = any($${vals.length})`); }
+    else { vals.push(m[2]); where.push(`t0.${ident(k)}::text ${m[1] === 'eq' ? '=' : '<>'} $${vals.length}`); }
   }
-  return asRole(auth, `select coalesce(json_agg(t),'[]'::json) as r from (select ${cols} from public.${ident(table)}${where.length ? ' where ' + where.join(' and ') : ''}${order}) t`, vals);
+  return { where: where.length ? ' where ' + where.join(' and ') : '', order, limit };
+}
+async function read(table, params, auth) {
+  const vals = [], f = filters(params, vals);
+  const cols = await selectList(table, params.get('select'));
+  return asRole(auth, `select coalesce(json_agg(t),'[]'::json) as r from (select ${cols === '*' ? 't0.*' : cols} from public.${ident(table)} t0${f.where}${f.order}${f.limit}) t`, vals);
+}
+async function patch(table, params, body, auth) {
+  const vals = [], f = filters(params, vals);
+  const sets = Object.entries(body).map(([k, v]) => { vals.push(v === null ? null : typeof v === 'object' ? JSON.stringify(v) : String(v)); return `${ident(k)} = $${vals.length}`; });
+  // Cast by assigning text literals; Postgres coerces unknown-typed parameters to the column type.
+  return asRole(auth, `with t as (update public.${ident(table)} t0 set ${sets.join(',')}${f.where} returning t0.*) select coalesce(json_agg(t),'[]'::json) as r from t`, vals);
 }
 
 http.createServer(async (req, res) => {
@@ -75,6 +118,10 @@ http.createServer(async (req, res) => {
       return reply(...await rpc(url.pathname.slice(13), data ? JSON.parse(data) : {}, auth));
     }
     if (url.pathname.startsWith('/rest/v1/') && req.method === 'GET') return reply(...await read(url.pathname.slice(9), url.searchParams, auth));
+    if (url.pathname.startsWith('/rest/v1/') && req.method === 'PATCH') {
+      let data = ''; for await (const ch of req) data += ch;
+      return reply(...await patch(url.pathname.slice(9), url.searchParams, JSON.parse(data || '{}'), auth));
+    }
   } catch (e) { return reply(400, { message: e.message }); }
   let file = path.join(ROOT, path.normalize(decodeURIComponent(url.pathname)));
   if (!file.startsWith(ROOT) || file.includes(`${path.sep}.git`) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(ROOT, 'index.html');
