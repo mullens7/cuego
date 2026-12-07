@@ -43,3 +43,5 @@
 @media(max-height:650px){.venue-app[data-theme="classic"] .table-entry .venue-brand img{width:88px;height:88px}.venue-app[data-theme="classic"] .table-prompt{padding-top:25px}.venue-app[data-theme="classic"] .table-prompt h1{font-size:2.1rem;margin-bottom:20px}.venue-powered{padding-block:8px}}
 @media(max-width:390px){.venue-app[data-theme="classic"] .menu-header .venue-brand{flex:1 1 0}.venue-app[data-theme="classic"] .menu-header .venue-brand img{width:44px;height:44px}.venue-app[data-theme="classic"] .menu-header .venue-brand strong{font-size:1rem}}
 
+
+.status-tick.ready{background:#fff4d6;color:#8a5a00;animation:cue-ring 1s ease-in-out 3}.status-ready-note{font-weight:700;color:#1d1d22!important}@keyframes cue-ring{20%{transform:rotate(-12deg)}40%{transform:rotate(10deg)}60%{transform:rotate(-6deg)}80%{transform:rotate(4deg)}}@media(prefers-reduced-motion:reduce){.status-tick.ready{animation:none}}

@@ -45,12 +45,14 @@ async function rpc(fn, body) {
     }
     // Both stations ready: the order itself is ready and can be delivered.
     await mine().getByRole('button', { name: 'Delivered' }).waitFor({ timeout: 8000 });
-    await guest.p.getByText(/ready/i).first().waitFor();
+    await guest.p.getByText('Your order is ready!').waitFor({ timeout: 8000 });
+    await check(guest.p, `display-guest-ready-${w}`);
     await check(p, `display-deliver-${w}`);
     await mine().getByRole('button', { name: 'Delivered' }).click();
     await mine().waitFor({ state: 'detached' });
     await check(p, `display-empty-${w}`);
     await guest.p.waitForTimeout(3500);
+    await guest.p.getByText('Enjoy!').waitFor({ timeout: 8000 });
     await check(guest.p, `display-guest-status-${w}`);
     await staff.c.close();
   }
