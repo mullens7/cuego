@@ -15,6 +15,7 @@ create table public.quizzes (
  unique(id,organisation_id)
 );
 create index quizzes_org_idx on public.quizzes(organisation_id,updated_at desc);
+create index quizzes_created_by_idx on public.quizzes(created_by);
 create table public.quiz_questions (
  id uuid primary key default gen_random_uuid(),
  quiz_id uuid not null references public.quizzes(id) on delete cascade,
@@ -56,6 +57,9 @@ create table public.event_sessions (
 create unique index event_sessions_one_active_idx on public.event_sessions(location_id) where status<>'ended';
 create unique index event_sessions_active_code_idx on public.event_sessions(join_code) where status<>'ended';
 create index event_sessions_location_idx on public.event_sessions(location_id,created_at desc);
+create index event_sessions_location_org_idx on public.event_sessions(location_id,organisation_id);
+create index event_sessions_quiz_idx on public.event_sessions(quiz_id,organisation_id);
+create index event_sessions_created_by_idx on public.event_sessions(created_by);
 
 -- Guests (quiz teams). Only a hash of the guest's device token is stored.
 create table public.session_participants (
@@ -80,6 +84,7 @@ create table public.quiz_answers (
  primary key(session_id,question_id,participant_id)
 );
 create index quiz_answers_participant_idx on public.quiz_answers(participant_id);
+create index quiz_answers_question_idx on public.quiz_answers(question_id);
 
 -- Venue screens (TV players). A main player owns audio; silent players render visuals only.
 create table public.location_players (
@@ -98,7 +103,8 @@ create table public.location_players (
  revoked_at timestamptz
 );
 create unique index location_players_one_main_idx on public.location_players(location_id) where role='main' and revoked_at is null;
-create index location_players_location_idx on public.location_players(location_id);
+create index location_players_location_idx on public.location_players(location_id,organisation_id);
+create index location_players_paired_by_idx on public.location_players(paired_by);
 create table public.player_pairings (
  id uuid primary key default gen_random_uuid(),
  code text not null check(code ~ '^[0-9]{6}$'),
@@ -195,7 +201,7 @@ as $$
  select jsonb_build_object('id',s.id,'title',s.title,'mode',s.mode,'status',s.status,'join_code',s.join_code,
   'location',cuego_private.location_branding(s.location_id))
  from public.event_sessions s join public.locations l on l.id=s.location_id join public.organisations o on o.id=l.organisation_id
- where s.status<>'ended' and (
+ where s.status<>'ended' and s.phase_started_at>now()-interval '12 hours' and (
   (p_join_code is not null and s.join_code=upper(trim(p_join_code)))
   or (p_join_code is null and o.slug=p_organisation_slug and (l.slug=p_location_slug or p_location_slug is null)))
  order by s.created_at desc limit 1;
@@ -281,7 +287,7 @@ as $$
 declare v_secret text:=replace(gen_random_uuid()::text||gen_random_uuid()::text,'-',''); v_code text; v_expires timestamptz;
 begin
  delete from public.player_pairings where expires_at<now();
- if (select count(*) from public.player_pairings)>=500 then raise exception 'Pairing is busy; try again shortly'; end if;
+ if (select count(*) from public.player_pairings)>=5000 then raise exception 'Pairing is busy; try again shortly'; end if;
  for attempt in 1..20 loop
   v_code=lpad(floor(random()*1000000)::integer::text,6,'0');
   exit when not exists(select 1 from public.player_pairings where code=v_code);
@@ -426,6 +432,9 @@ begin
  select * into q from public.quizzes where id=p_quiz_id and organisation_id=l.organisation_id;
  if not found then raise exception 'Choose a quiz'; end if;
  if not exists(select 1 from public.quiz_questions where quiz_id=q.id) then raise exception 'Add questions to this quiz first'; end if;
+ -- An event left open for 12 hours without a step is treated as abandoned and closed.
+ update public.event_sessions set status='ended',phase='final',phase_ends_at=null,ended_at=now(),state_version=state_version+1
+  where location_id=l.id and status<>'ended' and phase_started_at<now()-interval '12 hours';
  if exists(select 1 from public.event_sessions where location_id=l.id and status<>'ended') then raise exception 'An event is already running at this venue'; end if;
  insert into public.event_sessions(organisation_id,location_id,mode,title,join_code,quiz_id,created_by)
  values(l.organisation_id,l.id,'quiz',coalesce(nullif(trim(p_title),''),q.title),cuego_private.random_join_code(),q.id,(select auth.uid())) returning id into v_id;

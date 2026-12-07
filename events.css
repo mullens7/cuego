@@ -88,7 +88,11 @@ body.screen-mode .screen-sound{cursor:pointer}
 .screen-dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}
 .screen-dot.on{background:#1fbf75}.screen-dot.off{background:#c9372c}
 .screen-sound{margin-left:auto;min-height:48px;border:0;border-radius:10px;padding:8px 16px;background:#fff;color:#111;font-weight:800;font-size:1rem}
-@media (max-aspect-ratio:1/1){.screen-choices{grid-template-columns:1fr}.screen-title{font-size:6vh}}
+.screen-lobby{margin:auto;display:flex;align-items:center;gap:5vw;max-width:94vw}
+.screen-lobby-text{flex:1;min-width:0}.screen-lobby .screen-teams{justify-content:flex-start}
+.screen-qr{flex:none;width:min(42vh,34vw);background:#fff;border-radius:2vh;padding:1.2vh}
+.screen-qr svg{display:block;width:100%;height:auto}
+@media (max-aspect-ratio:1/1){.screen-lobby{flex-direction:column;text-align:center}.screen-lobby .screen-teams{justify-content:center}.screen-choices{grid-template-columns:1fr}.screen-title{font-size:6vh}}
 
 /* ---- Staff host (phone/touchscreen) ---- */
 .host-app{min-height:100dvh;background:#f5f4f8;color:#26252b;padding:0 max(14px,env(safe-area-inset-right)) calc(110px + env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
@@ -149,3 +153,8 @@ body.screen-mode .screen-sound{cursor:pointer}
 .host-action-bar.sticky{position:fixed;left:0;right:0;bottom:0;z-index:10;margin:0;padding:10px max(14px,env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));background:rgba(245,244,248,.96);border-top:1px solid #e1dfe7}
 .host-action-bar.sticky>*{max-width:760px}
 @media (min-width:790px){.host-action-bar.sticky{justify-content:center}.host-action-bar.sticky>*{max-width:370px}}
+
+/* Live quiz entry inside the venue menu. */
+.menu-event-link{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;min-height:52px;margin:0 0 14px;padding:10px 14px;border-radius:12px;background:var(--venue-primary);color:#fff;text-decoration:none;font-size:.95rem}
+.menu-event-link span:last-child{font-weight:800;color:var(--venue-accent)}
+.menu-event-link:focus-visible{outline:3px solid var(--venue-accent);outline-offset:3px}

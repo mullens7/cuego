@@ -1,6 +1,7 @@
 // Venue screen player: /screen. Shows a pairing code until staff approve it, then renders the
 // location's live event locally from shared server state (no pixel streaming between screens).
 // The main player owns sound; silent players render the same timeline with audio disabled.
+import { qrSvg } from './qr.js';
 import { rpc, timedRpc, createClock, esc, applyVenueTheme, LETTERS, secondsLeft, inLeadIn } from './events-api.js';
 
 const app = document.getElementById('app');
@@ -26,22 +27,28 @@ export async function initScreen() {
   loop();
 }
 
-async function newPairing() {
-  const pairing = await rpc('request_screen_pairing');
-  localStorage.setItem(SECRET_KEY, pairing.secret);
-  return pairing.secret;
+let pairingRequest = null;
+let unknownPolls = 0;
+// Only one pairing request at a time, so the code on screen always matches the stored secret.
+function newPairing() {
+  pairingRequest = pairingRequest || rpc('request_screen_pairing').then(p => { localStorage.setItem(SECRET_KEY, p.secret); return p.secret; }).finally(() => { pairingRequest = null; });
+  return pairingRequest;
 }
 
 async function poll() {
   clearTimeout(timer);
   try {
     let secret = localStorage.getItem(SECRET_KEY) || await newPairing();
-    data = await timedRpc(clock, 'screen_poll', { p_secret: secret, p_clock_offset_ms: clock.offset });
-    if (!data.paired && (data.expired || data.revoked)) {
-      if (data.revoked) localStorage.removeItem(SECRET_KEY);
+    const next = await timedRpc(clock, 'screen_poll', { p_secret: secret, p_clock_offset_ms: clock.offset });
+    // A revoked screen starts over at once; an unknown one must be confirmed twice so a
+    // transient glitch never throws away a working pairing.
+    unknownPolls = next.expired ? unknownPolls + 1 : 0;
+    if (next.revoked || unknownPolls >= 2) {
+      localStorage.removeItem(SECRET_KEY);
+      unknownPolls = 0;
       secret = await newPairing();
       data = await timedRpc(clock, 'screen_poll', { p_secret: secret });
-    }
+    } else if (!next.expired) data = next;
     failures = 0;
   } catch { failures++; }
   render();
@@ -94,11 +101,13 @@ function pairingView() {
 }
 
 function lobbyView(s, loc) {
-  return `<div class="screen-center"><p class="screen-kicker">Tonight at ${esc(loc?.name || '')}</p><h1 class="screen-title">${esc(s.title)}</h1>
-    <p class="screen-sub">Join on your phone: <strong>${esc(location.host)}/play</strong></p>
+  const url = `${location.origin}/play?code=${encodeURIComponent(s.join_code)}`;
+  return `<div class="screen-lobby"><div class="screen-lobby-text"><p class="screen-kicker">Tonight at ${esc(loc?.name || '')}</p><h1 class="screen-title">${esc(s.title)}</h1>
+    <p class="screen-sub">Scan to join, or go to <strong>${esc(location.host)}/play</strong> and enter</p>
     <p class="screen-pair-code">${esc(s.join_code)}</p>
     <p class="screen-sub">${s.participant_count} ${s.participant_count === 1 ? 'team' : 'teams'} ready</p>
-    <ul class="screen-teams">${(s.leaderboard || []).map(t => `<li>${esc(t.team)}</li>`).join('')}</ul></div>`;
+    <ul class="screen-teams">${(s.leaderboard || []).map(t => `<li>${esc(t.team)}</li>`).join('')}</ul></div>
+    <div class="screen-qr">${qrSvg(url, { label: 'Scan to join the quiz' })}</div></div>`;
 }
 
 function questionView(s) {

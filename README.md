@@ -11,7 +11,7 @@ Static, dependency-free frontend with Supabase Auth, PostgREST and a transaction
 
 The first release takes **pay at venue** orders. It does not process online payments, tax, tips, refunds, modifiers or ingredient/allergen data. Do not present it as a paid online checkout. The customer submission is intentionally disabled until the venue owner adds items and tables and enables ordering. The staff order screen polls every six seconds. Sales figures represent placed orders excluding cancellations, not settled payments.
 
-The QR print action uses `api.qrserver.com` to render a QR image from the public table URL. For a production rollout, replace this with first-party QR generation and add anti-abuse controls (rate limiting/CAPTCHA) to the guest ordering endpoint.
+Table QR codes are generated in the browser by `qr.js` (first-party, no external service). Add anti-abuse controls (rate limiting/CAPTCHA) to the guest ordering endpoint before a production rollout.
 
 ## Multi-tenant ordering foundation
 
@@ -61,4 +61,9 @@ Migration `supabase/migrations/20261207120000_event_sessions_quiz.sql` adds the 
 - **Sync.** Screens and phones render locally from server timestamps. Each client estimates its clock offset from the lowest-latency round trip, and each screen applies a staff-set calibration (±2s). Screens poll about once a second (phones 1–2s, slower when hidden) and keep rendering the last state while reconnecting. This is still polling, not Supabase Realtime; it is not frame-accurate sync, nor does it claim to be.
 - **Audio.** Only the main screen plays the generated countdown/reveal cues, after a tap to satisfy browser autoplay rules. No music, karaoke tracks or lyrics are supplied.
 - **QA.** `qa/event-flow.sql` (rolled back, 28 checks) covers anonymous/outsider denial, single active session, hidden answers, lead-in, answer locking, scoring, stale host versions, single-use pairing codes, main-screen replacement, revocation and end-of-event. A Playwright run drove the full flow on a local replica: host phone (375px), guests at 320px and 430px, two 1280×720 screens, including a screen dropping off and recovering. No horizontal overflow, touch targets under 44px, inputs under 16px or console errors were found.
-- **Not yet done.** Supabase Realtime, a first-party QR code on screens (they show the URL and code), auto-reveal on timeout, physical TV-stick testing, and karaoke/music bingo/jukebox (blocked on content rights).
+- **Join QR and menu entry.** Screens show a first-party QR code (`qr.js`) for `/play?code=…`. While a quiz is running, the venue's ordering menu shows a “Join the quiz” link.
+- **Not yet done.** Supabase Realtime, auto-reveal on timeout, physical TV-stick testing, and karaoke/music bingo/jukebox (blocked on content rights).
+
+## Local end-to-end checks
+
+`qa/e2e/run-all.sh` builds a disposable local Postgres replica from the repository migrations, runs both SQL QA suites, then drives the real pages in Playwright against a small local stand-in for the Supabase API (`qa/e2e/server.js`, RPCs and simple reads with the same roles and RLS). It never contacts the live project and sends no email. `order-flow.js` places demo orders at 320, 375, 430px and landscape and checks the database-recalculated total; `quiz-flow.js` runs a host phone, two guest phones and two screens through a full quiz, including a dropped screen. Each page is checked for sideways scrolling, touch targets under 44px and inputs under 16px; screenshots go to `qa/e2e/shots/` (git-ignored). Requires a local Postgres and the preinstalled Playwright.
