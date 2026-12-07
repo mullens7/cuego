@@ -1,0 +1,12 @@
+{
+  "name": "cuego-local-e2e",
+  "private": true,
+  "description": "Local-only end-to-end checks against a disposable database replica. Never targets production.",
+  "scripts": {
+    "replica": "./build-replica.sh",
+    "server": "node server.js",
+    "quiz": "node quiz-flow.js",
+    "order": "node order-flow.js"
+  },
+  "dependencies": { "pg": "^8.13.0" }
+}
