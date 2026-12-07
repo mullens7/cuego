@@ -157,8 +157,21 @@ function quizzesView() {
   const d = h.data, canEdit = ['owner', 'admin', 'manager'].includes(d.role);
   return `<section class="host-card"><div class="host-row"><h1>Quizzes</h1>${canEdit ? '<button class="host-secondary small" data-new-quiz>New quiz</button>' : ''}</div>
     ${d.quizzes.length ? `<ul class="host-list">${d.quizzes.map(q => `<li><span><strong>${esc(q.title)}</strong><br><small>${q.question_count} questions</small></span>${canEdit ? `<button class="host-link" data-edit-quiz="${q.id}">Edit</button>` : ''}</li>`).join('')}</ul>` : '<p class="host-muted">No quizzes yet.</p>'}
-    ${canEdit ? '' : '<p class="host-muted">Ask a manager to write or change quizzes.</p>'}</section>`;
+    ${canEdit ? `<div class="host-sample"><p class="host-muted">Short on time? Load a ready-made 10-question general knowledge round, check it, then save it.</p><button class="host-secondary" data-sample-quiz>Start from a sample quiz</button></div>` : '<p class="host-muted">Ask a manager to write or change quizzes.</p>'}</section>`;
 }
+// Original sample round so a venue can run its first quiz in minutes. Loaded into the editor, never saved automatically.
+const SAMPLE_QUIZ = { title: 'Sample general knowledge round', questions: [
+  ['Which planet is known as the Red Planet?', ['Venus', 'Mars', 'Jupiter', 'Mercury'], 1],
+  ['How many players does each team have on the pitch in a football match?', ['9', '10', '11', '12'], 2],
+  ['What is the capital city of Australia?', ['Canberra', 'Sydney', 'Melbourne', 'Perth'], 0],
+  ['Which gas do plants take in from the air to make food?', ['Oxygen', 'Nitrogen', 'Helium', 'Carbon dioxide'], 3],
+  ['How many sides does a hexagon have?', ['Five', 'Six', 'Seven', 'Eight'], 1],
+  ['In which country is the city of Kyoto?', ['China', 'South Korea', 'Japan', 'Thailand'], 2],
+  ['What is the largest ocean on Earth?', ['Pacific', 'Atlantic', 'Indian', 'Arctic'], 0],
+  ['Which element has the chemical symbol Fe?', ['Fluorine', 'Lead', 'Tin', 'Iron'], 3],
+  ['How many minutes are there in a full day?', ['1,240', '1,440', '1,640', '1,840'], 1],
+  ['What colour do you get by mixing blue and yellow paint?', ['Purple', 'Orange', 'Green', 'Brown'], 2]
+].map(([prompt, choices, correct_index]) => ({ prompt, choices, correct_index, time_limit_seconds: 20, points: 100 })) };
 const blankQuestion = () => ({ prompt: '', choices: ['', '', '', ''], correct_index: 0, time_limit_seconds: 20, points: 100 });
 function editorView() {
   const e = h.editor;
@@ -245,6 +258,7 @@ function bind() {
     await run(() => rpc('start_event_session', { p_location_id: h.data.location.id, p_mode: 'quiz', p_quiz_id: app.querySelector('#start-quiz').value }, { staff: true }));
     refresh();
   });
+  app.querySelector('[data-sample-quiz]')?.addEventListener('click', () => { h.editor = { id: null, title: SAMPLE_QUIZ.title, questions: SAMPLE_QUIZ.questions.map(q => ({ ...q, choices: [...q.choices] })) }; render(); app.querySelector('#quiz-title')?.focus(); });
   app.querySelector('[data-new-quiz]')?.addEventListener('click', () => { h.editor = { id: null, title: '', questions: [blankQuestion()] }; render(); app.querySelector('#quiz-title')?.focus(); });
   app.querySelectorAll('[data-edit-quiz]').forEach(b => b.addEventListener('click', async () => {
     await run(async () => {

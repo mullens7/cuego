@@ -99,15 +99,67 @@ export function guestPage(render, request, escapeHtml) {
   });
 }
 
-const venueNav = '<div class="venues-subnav"><a href="/forvenues" data-link>Overview</a><a href="/forvenues/how-it-works" data-link>How it works</a><a href="/forvenues/pricing" data-link>Pricing</a><a href="/forvenues/contact" data-link>Contact</a></div>';
+const venueNav = page => `<nav class="vx-subnav" aria-label="For venues">${[['', 'Overview'], ['how-it-works', 'How it works'], ['pricing', 'Pricing'], ['contact', 'Contact']].map(([k, l]) => `<a href="/forvenues${k ? '/' + k : ''}" data-link ${k === page ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>`;
+const glow = '<div class="hx-aurora" aria-hidden="true"><i></i><i></i><i></i></div><div class="hx-grain" aria-hidden="true"></div>';
+const ico = {
+  qr: '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2M14 18h2v2M18 18h2v2"/>',
+  route: '<path d="M6 4v6a4 4 0 0 0 4 4h8M14 10l4 4-4 4M6 20v-2"/>',
+  screen: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+  phone: '<rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M11 18h2"/>',
+  trophy: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4Z"/><path d="M17 6h3v1a3 3 0 0 1-3 3M7 6H4v1a3 3 0 0 0 3 3"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+  brush: '<path d="M14 4l6 6-8 8H6v-6l8-8Z"/><path d="M12 6l6 6"/>',
+  shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3Z"/><path d="M9 12l2 2 4-4"/>'
+};
+const icon = k => `<span class="vx-ico"><svg viewBox="0 0 24 24" aria-hidden="true">${ico[k]}</svg></span>`;
+
+const board = `<div class="vx-board" aria-hidden="true"><div class="vx-board-top"><strong>Bar display</strong><span><i></i>Live</span></div>
+  <div class="vx-cols"><div><h4>New</h4><div class="vx-ticket t1"><b>Table 12</b><small>2× Hazy Pale · 1× Lime soda</small></div><div class="vx-ticket t3"><b>Table 4</b><small>3× House red</small></div></div>
+  <div><h4>Preparing</h4><div class="vx-ticket t2"><b>Table 7</b><small>Loaded fries · Margherita</small></div></div>
+  <div><h4>Ready</h4><div class="vx-ticket ready"><b>Table 2</b><small>2× Espresso martini</small></div></div></div></div>`;
 
 export function forVenuesPage(render, page) {
-  document.title = `${({'':'For venues','how-it-works':'How it works','pricing':'Pricing','contact':'Contact'}[page] || 'For venues')} | Cuego`;
+  document.title = `${({'':'For venues','how-it-works':'How it works','pricing':'Pricing','contact':'Contact'}[page] ?? 'For venues')} | Cuego`;
+  const cta = `<section class="vx-cta hx-reveal"><div><p class="hx-eyebrow">Ready when you are</p><h2 class="hx-h2">Let’s set up <em>your first night.</em></h2></div><div class="vx-cta-actions"><a class="hx-btn" href="/forvenues/contact" data-link>Talk to us <span aria-hidden="true">→</span></a><a class="vx-ghost" href="/manage" data-link>Venue sign in</a></div></section>`;
   const content = {
-    '': `<p class="venues-eyebrow">CUEGO FOR VENUES</p><h1>More service.<br><em>Less waiting.</em></h1><p class="venues-lead">Give your guests a simple way to order from their table, and give your team a clearer view of what needs doing.</p><div class="venues-actions"><a class="btn" href="/forvenues/how-it-works" data-link>See how it works <span aria-hidden="true">→</span></a><a class="venues-text-link" href="/manage" data-link>Venue sign in <span aria-hidden="true">↗</span></a></div><div class="venues-steps"><div><span>01</span><h2>One scan</h2><p>Guests open your menu from a table QR code, with their table already selected.</p></div><div><span>02</span><h2>One smooth order</h2><p>They choose what they want on their phone, with clear prices and options.</p></div><div><span>03</span><h2>One live view</h2><p>Your team sees incoming orders and moves them through service.</p></div></div>`,
-    'how-it-works': `<p class="venues-eyebrow">HOW IT WORKS</p><h1>From table to team.</h1><p class="venues-lead">Cuego connects your menu, tables and service screen in one place.</p><div class="venues-steps"><div><span>01</span><h2>Set up your venue</h2><p>Add tables, menu categories, products and availability in your management area.</p></div><div><span>02</span><h2>Let guests order</h2><p>A table QR opens your branded menu. Guests can also find your venue on Cuego and enter their table.</p></div><div><span>03</span><h2>Keep service moving</h2><p>Orders reach the staff display, where the team can prepare and complete them.</p></div></div><p class="venues-note">A demonstration mode is available while online payments are being connected. It is clearly marked and never charges a guest.</p>`,
-    'pricing': `<p class="venues-eyebrow">PRICING</p><h1>Talk to us about your venue.</h1><p class="venues-lead">We’re working with our first venues and finalising commercial plans. We’ll explain the setup and pricing before you commit.</p><div class="venues-simple"><h2>Built around your service</h2><p>One organisation can manage multiple locations, menus, tables and staff displays in the same Cuego platform.</p><a class="btn" href="/forvenues/contact" data-link>Get in touch <span aria-hidden="true">→</span></a></div>`,
-    'contact': `<p class="venues-eyebrow">CONTACT</p><h1>Let’s talk tables.</h1><p class="venues-lead">Interested in Cuego for your venue? Tell us what you run and how your team works. We’d love to hear from you.</p><div class="venues-simple"><h2>Venue enquiries</h2><p>Get in touch directly with the Cuego team.</p><a class="btn" href="mailto:freddie@mullens.com?subject=Cuego%20venue%20enquiry">Email Cuego <span aria-hidden="true">↗</span></a></div>`
+    '': `<section class="vx-hero"><div class="vx-hero-copy"><p class="hx-live"><span class="hx-pulse"></span>Cuego for venues</p>
+        <h1>More rounds.<br>Fuller nights.<br><em>Less waiting.</em></h1>
+        <p class="hx-intro">Table ordering, pub quizzes and karaoke in one platform. Your team runs it from their phones, and it shows on the screens you already have.</p>
+        <div class="vx-actions"><a class="hx-btn" href="/forvenues/how-it-works" data-link>See how it works <span aria-hidden="true">→</span></a><a class="vx-ghost" href="/manage" data-link>Venue sign in</a></div></div>
+        <div class="vx-hero-visual">${board}</div></section>
+      <section class="vx-block"><p class="hx-eyebrow hx-reveal">Everything in one place</p><h2 class="hx-h2 hx-reveal">One platform <em>from the first order to last orders.</em></h2>
+        <div class="vx-grid">
+          <article class="vx-feature hx-reveal">${icon('qr')}<h3>Table QR ordering</h3><p>Guests scan, browse your menu and order with their table already filled in. They don't need an app or an account.</p></article>
+          <article class="vx-feature hx-reveal">${icon('route')}<h3>Bar and kitchen routing</h3><p>Each item goes to the station that makes it, so drinks reach the bar and food reaches the kitchen.</p></article>
+          <article class="vx-feature hx-reveal">${icon('screen')}<h3>Live order display</h3><p>A touch-friendly screen shows each order through received, preparing, ready and delivered.</p></article>
+          <article class="vx-feature hx-reveal">${icon('phone')}<h3>Run it from your phone</h3><p>Add items, change prices, mark something sold out and manage tables in seconds.</p></article>
+          <article class="vx-feature hx-reveal">${icon('trophy')}<h3>Pub quiz night</h3><p>Write a quiz, open the lobby and run each question from your phone. Teams answer on theirs, and every screen shows the timer and leaderboard.</p></article>
+          <article class="vx-feature hx-reveal">${icon('mic')}<h3>Karaoke queue</h3><p>Guests sign up from their table. You reorder the queue and call each singer, and the screen shows who is up next.</p></article>
+          <article class="vx-feature hx-reveal">${icon('brush')}<h3>Your brand, not ours</h3><p>Guests see your name, logo and colours on their phone and on your screens.</p></article>
+          <article class="vx-feature hx-reveal">${icon('shield')}<h3>Checked by the system</h3><p>Prices, stock and totals are checked by Cuego’s servers at checkout, never trusted from a phone.</p></article>
+        </div></section>
+      <section class="vx-block vx-split"><div class="hx-reveal"><p class="hx-eyebrow">Built for the floor</p><h2 class="hx-h2">Made for busy hands <em>and small screens.</em></h2></div>
+        <ul class="vx-ticks hx-reveal"><li><strong>Phone-first for staff.</strong> Every staff action is a big, thumb-friendly button.</li><li><strong>Any screen with a browser.</strong> Pair a TV with a 6-digit code. There's no hardware to buy.</li><li><strong>One main screen, many silent ones.</strong> Sound plays from one screen and the rest stay in sync.</li><li><strong>Several locations.</strong> One organisation can run several venues, menus and teams.</li></ul></section>
+      ${cta}`,
+    'how-it-works': `<section class="vx-hero solo"><div class="vx-hero-copy"><p class="hx-live"><span class="hx-pulse"></span>How it works</p><h1>From table <em>to team.</em></h1><p class="hx-intro">Cuego connects your menu, tables, staff and screens. Here is what a night looks like.</p></div></section>
+      <ol class="vx-timeline">
+        <li class="hx-reveal"><span>01</span><div><h3>Set up your venue</h3><p>Sign in at <code>cuego.co.uk/manage</code>, then add your tables, menu categories, products, options and stock. Choose which station prepares each item.</p></div></li>
+        <li class="hx-reveal"><span>02</span><div><h3>Print your table QR codes</h3><p>Each table gets its own code, created inside Cuego. A scan opens your branded menu with that table already chosen.</p></div></li>
+        <li class="hx-reveal"><span>03</span><div><h3>Guests order from their phone</h3><p>Guests browse, customise and check out. The total is recalculated on the server, and stock goes down as orders come in.</p></div></li>
+        <li class="hx-reveal"><span>04</span><div><h3>Your team sees it instantly</h3><p>Orders appear on the bar or kitchen display. Staff tap through preparing, ready and delivered, and the guest's phone follows each step.</p></div></li>
+        <li class="hx-reveal"><span>05</span><div><h3>Turn it into a night out</h3><p>Pair your TVs at <code>/screen</code>, then host a quiz or open karaoke sign-up from your phone. Guests join by scanning the screen.</p></div></li>
+      </ol>
+      <p class="vx-note hx-reveal">While online payments are being connected, orders run in a clearly marked demonstration mode that never charges a guest.</p>
+      ${cta}`,
+    'pricing': `<section class="vx-hero solo"><div class="vx-hero-copy"><p class="hx-live"><span class="hx-pulse"></span>Pricing</p><h1>Simple plans, <em>shaped around your venue.</em></h1><p class="hx-intro">We’re onboarding our first venues and finalising plans. We’ll talk through your setup and agree pricing before you commit to anything.</p></div></section>
+      <div class="vx-grid two">
+        <article class="vx-feature hx-reveal">${icon('qr')}<h3>Ordering</h3><p>Table QR ordering, menu and stock control, bar and kitchen routing, and live order displays.</p></article>
+        <article class="vx-feature hx-reveal">${icon('trophy')}<h3>Entertainment</h3><p>Pub quiz and karaoke queue, with paired venue screens that share one timeline.</p></article>
+      </div>${cta}`,
+    'contact': `<section class="vx-hero solo"><div class="vx-hero-copy"><p class="hx-live"><span class="hx-pulse"></span>Contact</p><h1>Let’s talk <em>tables.</em></h1><p class="hx-intro">Interested in Cuego for your venue? Tell us what you run and how your team works. We’d love to hear from you.</p>
+        <div class="vx-contact hx-reveal"><h2>Venue enquiries</h2><p>Get in touch directly with the Cuego team.</p><a class="hx-btn" href="mailto:freddie@mullens.com?subject=Cuego%20venue%20enquiry">Email Cuego <span aria-hidden="true">↗</span></a></div></div></section>`
   };
-  render(`<main class="venues-page"><div class="shell venues-shell">${venueNav}<div class="venues-content">${content[page] || '<h1>Page not found</h1><p>That page is not available.</p><a href="/forvenues" data-link>Back to For venues</a>'}</div></div></main>`);
+  render(`<main class="hx vx">${glow}<div class="hx-wrap vx-wrap">${venueNav(page)}${content[page] ?? '<section class="vx-hero solo"><div class="vx-hero-copy"><h1>Page not found</h1><p class="hx-intro">That page is not available.</p><a class="hx-btn" href="/forvenues" data-link>Back to For venues</a></div></section>'}</div></main>`);
+  const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px' }) : null;
+  document.querySelectorAll('.vx .hx-reveal').forEach(el => io ? io.observe(el) : el.classList.add('in'));
 }
